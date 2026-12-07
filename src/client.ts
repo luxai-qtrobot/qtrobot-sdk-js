@@ -1,5 +1,5 @@
-import { Logger, type MqttOptions, type WebRtcOptions } from '@luxai-qtrobot/magpie'
-import { Transport, MqttTransport, WebRtcTransport, WebRtcSignalingParams, SystemDescription, UnsupportedApiError } from './transport'
+import { Logger, type HttpSignalerOptions, type MqttOptions, type WebRtcOptions } from '@luxai-qtrobot/magpie'
+import { Transport, MqttTransport, WebRtcTransport, WebRtcSignalingParams, WebRtcHttpSignalingParams, SystemDescription, UnsupportedApiError } from './transport'
 import { TypedStreamReader, TypedStreamWriter, FrameFactory, FrameSerializer } from './streams'
 import { RobotApiError } from './actions'
 import { TtsApi } from './api/tts'
@@ -35,6 +35,17 @@ export type ConnectWebrtcMqttOptions = {
    * }
    * ```
    */
+  preConnect?: (conn: import('@luxai-qtrobot/magpie').WebRtcConnection) => void | Promise<void>
+}
+
+export type ConnectWebrtcHttpOptions = {
+  /** HTTP headers, authentication provider, custom fetch, cookies and polling settings. */
+  httpOptions?: HttpSignalerOptions
+  webrtcOptions?: WebRtcOptions
+  reconnect?: boolean
+  connectTimeoutSec?: number
+  defaultRpcTimeoutSec?: number
+  /** Register local media tracks before WebRTC negotiation. */
   preConnect?: (conn: import('@luxai-qtrobot/magpie').WebRtcConnection) => void | Promise<void>
 }
 
@@ -176,6 +187,30 @@ export class Robot {
       connectTimeoutSec,
     }
     const transport = await WebRtcTransport.create(brokerUrl, robotId, signalingParams, options?.preConnect)
+    try {
+      return await Robot.connect(transport, { connectTimeoutSec, defaultRpcTimeoutSec: options?.defaultRpcTimeoutSec })
+    } catch (err) {
+      transport.close()
+      throw err
+    }
+  }
+
+  /**
+   * Connect to a QTrobot over WebRTC with HTTP signaling.
+   * `baseUrl` is the signaling prefix (for example `https://host/signal`);
+   * `robotId` is the signaling session ID. ICE servers are supplied separately
+   * through `webrtcOptions`.
+   */
+  static async connectWebrtcHttp(baseUrl: string, robotId: string, options?: ConnectWebrtcHttpOptions): Promise<Robot> {
+    const connectTimeoutSec = options?.connectTimeoutSec ?? 30
+    const signalingParams: WebRtcHttpSignalingParams = {
+      baseUrl,
+      httpOptions: options?.httpOptions,
+      webrtcOptions: options?.webrtcOptions,
+      reconnect: options?.reconnect ?? false,
+      connectTimeoutSec,
+    }
+    const transport = await WebRtcTransport.create(baseUrl, robotId, signalingParams, options?.preConnect)
     try {
       return await Robot.connect(transport, { connectTimeoutSec, defaultRpcTimeoutSec: options?.defaultRpcTimeoutSec })
     } catch (err) {
@@ -359,14 +394,56 @@ export class Robot {
       )
     }
     const inherited = this._transport.signalingParams
+    const brokerUrl = options?.brokerUrl ?? ('brokerUrl' in inherited ? inherited.brokerUrl : undefined)
+    if (!brokerUrl) {
+      throw new Error('brokerUrl is required when the robot was not connected via connectWebrtcMqtt()')
+    }
+    const mqttInherited = 'brokerUrl' in inherited ? inherited : undefined
     const signalingParams: WebRtcSignalingParams = {
-      brokerUrl:        options?.brokerUrl        ?? inherited.brokerUrl,
-      mqttOptions:      options?.mqttOptions       ?? inherited.mqttOptions,
+      brokerUrl,
+      mqttOptions:      options?.mqttOptions       ?? mqttInherited?.mqttOptions,
       webrtcOptions:    options?.webrtcOptions     ?? inherited.webrtcOptions,
       reconnect:        options?.reconnect         ?? inherited.reconnect,
       connectTimeoutSec: options?.connectTimeoutSec ?? inherited.connectTimeoutSec,
     }
     const transport = await WebRtcTransport.create(signalingParams.brokerUrl, nodeId, signalingParams)
+    try {
+      await this.enablePlugin(name, transport, { connectTimeoutSec: signalingParams.connectTimeoutSec })
+    } catch (err) {
+      transport.close()
+      throw err
+    }
+  }
+
+  /** Connect a plugin over HTTP signaling, inheriting the robot's HTTP and ICE settings. */
+  async enablePluginWebrtcHttp(
+    name: 'camera',
+    nodeId: string,
+    options?: {
+      baseUrl?: string
+      httpOptions?: HttpSignalerOptions
+      webrtcOptions?: WebRtcOptions
+      reconnect?: boolean
+      connectTimeoutSec?: number
+    },
+  ): Promise<void> {
+    if (!(this._transport instanceof WebRtcTransport)) {
+      throw new Error('enablePluginWebrtcHttp requires a WebRTC robot connection')
+    }
+    const inherited = this._transport.signalingParams
+    const httpInherited = 'baseUrl' in inherited ? inherited : undefined
+    const baseUrl = options?.baseUrl ?? httpInherited?.baseUrl
+    if (!baseUrl) {
+      throw new Error('baseUrl is required when the robot was not connected via connectWebrtcHttp()')
+    }
+    const signalingParams: WebRtcHttpSignalingParams = {
+      baseUrl,
+      httpOptions: options?.httpOptions ?? httpInherited?.httpOptions,
+      webrtcOptions: options?.webrtcOptions ?? inherited.webrtcOptions,
+      reconnect: options?.reconnect ?? inherited.reconnect,
+      connectTimeoutSec: options?.connectTimeoutSec ?? inherited.connectTimeoutSec,
+    }
+    const transport = await WebRtcTransport.create(baseUrl, nodeId, signalingParams)
     try {
       await this.enablePlugin(name, transport, { connectTimeoutSec: signalingParams.connectTimeoutSec })
     } catch (err) {

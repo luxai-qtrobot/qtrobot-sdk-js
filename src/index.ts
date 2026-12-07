@@ -1,15 +1,15 @@
 export { Robot } from './client'
 export { Logger } from '@luxai-qtrobot/magpie'
-export type { ConnectOptions, ConnectWebrtcMqttOptions } from './client'
+export type { ConnectOptions, ConnectWebrtcMqttOptions, ConnectWebrtcHttpOptions } from './client'
 
 export { RobotApiError, withSignal } from './actions'
 export { TypedStreamReader, TypedStreamWriter } from './streams'
 export { Transport, MqttTransport, WebRtcTransport, UnsupportedApiError } from './transport'
-export type { WebRtcSignalingParams } from './transport'
+export type { WebRtcSignalingParams, WebRtcHttpSignalingParams } from './transport'
 
 // Re-export WebRTC types for users building custom transports or direct connections
 export { WebRtcConnection } from '@luxai-qtrobot/magpie'
-export type { WebRtcOptions, WebRtcTurnServer } from '@luxai-qtrobot/magpie'
+export type { WebRtcOptions, WebRtcTurnServer, HttpSignalerOptions } from '@luxai-qtrobot/magpie'
 
 // Frame types
 export { JointStateFrame } from './frames/joint_state'

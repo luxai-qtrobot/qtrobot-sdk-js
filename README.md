@@ -142,7 +142,7 @@ await robot.tts.sayText({ text: 'Hello!' })
 
 ### WebRTC transport
 
-Connects to the robot over a peer-to-peer WebRTC data channel, using MQTT only for signaling (SDP/ICE exchange). Once the data channel is open, all RPC traffic flows directly over WebRTC — no broker in the loop. This transport is ideal for browser environments with low-latency requirements or restricted MQTT access.
+Connects to the robot over WebRTC, using MQTT or HTTP for signaling. Once connected, RPC and stream traffic flows over WebRTC data channels or media tracks. The signaling URL must point to the same relay and session used by the robot gateway.
 
 ```typescript
 import { Robot } from '@luxai-qtrobot/robot-sdk'
@@ -156,7 +156,21 @@ console.log(`Connected to ${robot.robotId} (${robot.robotType})`)
 robot.close()
 ```
 
-> **Note:** The API is identical to MQTT — just swap `connectMqtt` for `connectWebrtcMqtt`. WebRTC negotiation can take up to ~10 seconds, so use a higher `connectTimeoutSec` than the MQTT default.
+For HTTP signaling, pass the relay prefix and configure ICE separately. `httpOptions` accepts headers, a `headersProvider` for changing tokens, `credentials` for cookies, and a custom `fetchImpl`:
+
+```typescript
+const robot = await Robot.connectWebrtcHttp('https://signaling.example.com/signal', 'QTRD000320', {
+  httpOptions: { headers: { Authorization: 'Bearer YOUR_TOKEN' } }, // optional
+  webrtcOptions: {
+    stunServers: ['stun:stun.example.com:3478'],
+    turnServers: [{ url: 'turn:turn.example.com:3478?transport=udp',
+                    username: 'YOUR_TURN_USERNAME', credential: 'YOUR_TURN_CREDENTIAL' }],
+  },
+  connectTimeoutSec: 30,
+})
+```
+
+Supply current TURN credentials when creating the connection. Browser HTTP signaling also needs CORS permission from the relay for the page's origin.
 
 ---
 
@@ -836,7 +850,7 @@ robot.disablePlugin('camera')
 
 ### WebRTC plugin
 
-When the robot is connected via WebRTC, plugins can also connect via their own independent WebRTC peer connection. Signaling parameters (broker URL, TURN servers, etc.) are inherited from the robot connection automatically.
+When the robot is connected via WebRTC, plugins can also connect via their own independent WebRTC peer connection. Signaling and ICE settings are inherited from the robot connection automatically.
 
 ```typescript
 const robot = await Robot.connectWebrtcMqtt('ws://192.168.1.100:9001', 'QTRD000320')
@@ -847,6 +861,15 @@ await robot.enablePluginWebrtcMqtt('camera', 'qtrobot-realsense-driver')
 
 const intrinsics = await robot.camera!.getColorIntrinsics()
 robot.disablePlugin('camera')
+```
+
+With HTTP signaling, use `connectWebrtcHttp` and `enablePluginWebrtcHttp`. The plugin node ID is its separate signaling session:
+
+```typescript
+const robot = await Robot.connectWebrtcHttp('https://signaling.example.com/signal', 'QTRD000320', {
+  webrtcOptions: { stunServers: ['stun:stun.example.com:3478'] },
+})
+await robot.enablePluginWebrtcHttp('camera', 'qtrobot-realsense-driver')
 ```
 
 Pass explicit options to override inherited signaling parameters (e.g. different broker or TURN servers):
@@ -909,7 +932,7 @@ npm run example:<name>
 
 ### Web browser examples
 
-Interactive HTML pages in [`examples/web/`](examples/web/). Most features have two variants — **MQTT** (direct broker connection) and **WebRTC** (P2P data channel, MQTT only for signaling). Open the files directly in a browser after building the SDK (`npm run build`).
+Interactive HTML pages in [`examples/web/`](examples/web/). Most features have **MQTT** and **WebRTC** variants. The [WebRTC TTS](examples/web/webrtc/tts.html) and [camera](examples/web/webrtc/camera.html) pages accept either an MQTT WebSocket URL or an HTTP relay URL and can send an optional HTTP header. Build the SDK (`npm run build`) and serve the pages from a web server; the relay must allow the page origin through CORS.
 
 | Feature | MQTT | WebRTC | Demonstrates |
 |---|---|---|---|
@@ -921,7 +944,7 @@ Interactive HTML pages in [`examples/web/`](examples/web/). Most features have t
 | Audio | [`mqtt/audio.html`](examples/web/mqtt/audio.html) | [`webrtc/audio.html`](examples/web/webrtc/audio.html) | FG/BG file and stream playback, per-lane volume, pause/resume/cancel |
 | Video | [`mqtt/video.html`](examples/web/mqtt/video.html) | [`webrtc/video.html`](examples/web/webrtc/video.html) | FG/BG video file playback, FG alpha slider, pause/resume/cancel |
 | Microphone | — | [`webrtc/microphone.html`](examples/web/webrtc/microphone.html) | Live robot mic audio via WebRTC media track, mute/unmute |
-| Camera | — | [`webrtc/camera.html`](examples/web/webrtc/camera.html) | Live camera video via plugin WebRTC peer (`enablePluginWebrtcMqtt`), color intrinsics |
+| Camera | — | [`webrtc/camera.html`](examples/web/webrtc/camera.html) | Live camera video via plugin WebRTC peer (MQTT or HTTP signaling), color intrinsics |
 
 ---
 

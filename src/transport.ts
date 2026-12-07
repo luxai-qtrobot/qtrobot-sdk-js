@@ -12,7 +12,7 @@ import {
   StreamWriter,
 } from '@luxai-qtrobot/magpie'
 
-import type { MqttOptions, WebRtcOptions } from '@luxai-qtrobot/magpie'
+import type { HttpSignalerOptions, MqttOptions, WebRtcOptions } from '@luxai-qtrobot/magpie'
 
 export type SystemDescription = {
   robot_type?: string
@@ -145,18 +145,26 @@ export type WebRtcSignalingParams = {
   connectTimeoutSec: number
 }
 
+export type WebRtcHttpSignalingParams = {
+  baseUrl: string
+  httpOptions?: HttpSignalerOptions
+  webrtcOptions?: WebRtcOptions
+  reconnect: boolean
+  connectTimeoutSec: number
+}
+
 // ─── WebRTC transport ─────────────────────────────────────────────────────────
 
 export class WebRtcTransport extends Transport {
   readonly transportKey = 'webrtc'
-  readonly signalingParams: WebRtcSignalingParams
+  readonly signalingParams: WebRtcSignalingParams | WebRtcHttpSignalingParams
   private _requesters = new Map<string, WebRtcRpcRequester>()
   get connection(): WebRtcConnection { return this._conn }
 
   constructor(
     private readonly _conn: WebRtcConnection,
     readonly robotId: string,
-    signalingParams: WebRtcSignalingParams,
+    signalingParams: WebRtcSignalingParams | WebRtcHttpSignalingParams,
   ) {
     super()
     this.signalingParams = signalingParams
@@ -200,35 +208,45 @@ export class WebRtcTransport extends Transport {
   }
 
   /**
-   * Create a WebRtcTransport connected via MQTT signaling.
+   * Create a WebRtcTransport connected via MQTT or HTTP signaling.
    *
-   * @param brokerUrl        MQTT broker URI for signaling (e.g. `wss://broker:8884/mqtt`)
+   * @param signalingUrl     MQTT broker URI or HTTP signaling prefix
    * @param sessionId        WebRTC session identifier — `robotId` for the robot peer,
    *                         `nodeId` for a plugin peer
    * @param signalingParams  Full signaling config stored for plugin inheritance
-   * @param preConnect       Optional callback invoked after the MQTT signaling connection
+   * @param preConnect       Optional callback invoked after the signaling connection
    *                         is established but before WebRTC negotiation begins.
    *                         Use this to call `conn.sendVideoTrack()` / `conn.sendAudioTrack()`
    *                         before `connect()` is called.
    */
   static async create(
-    brokerUrl: string,
+    signalingUrl: string,
     sessionId: string,
-    signalingParams: WebRtcSignalingParams,
+    signalingParams: WebRtcSignalingParams | WebRtcHttpSignalingParams,
     preConnect?: (conn: WebRtcConnection) => void | Promise<void>,
   ): Promise<WebRtcTransport> {
-    const conn = await WebRtcConnection.withMqtt(brokerUrl, sessionId, {
-      clientId: `qtrobot-sdk-${sessionId}-${Math.random().toString(36).slice(2, 8)}`,
-      mqttOptions: signalingParams.mqttOptions,
-      reconnect: signalingParams.reconnect,
-      webrtcOptions: signalingParams.webrtcOptions,
-    })
-    if (preConnect) await preConnect(conn)
-    const connected = await conn.connect(signalingParams.connectTimeoutSec)
-    if (!connected) {
+    const conn = 'baseUrl' in signalingParams
+      ? await WebRtcConnection.withHttp(signalingUrl, sessionId, {
+          ...signalingParams.httpOptions,
+          reconnect: signalingParams.reconnect,
+          webrtcOptions: signalingParams.webrtcOptions,
+        })
+      : await WebRtcConnection.withMqtt(signalingUrl, sessionId, {
+          clientId: `qtrobot-sdk-${sessionId}-${Math.random().toString(36).slice(2, 8)}`,
+          mqttOptions: signalingParams.mqttOptions,
+          reconnect: signalingParams.reconnect,
+          webrtcOptions: signalingParams.webrtcOptions,
+        })
+    try {
+      if (preConnect) await preConnect(conn)
+      const connected = await conn.connect(signalingParams.connectTimeoutSec)
+      if (!connected) {
+        throw new Error(`WebRtcTransport: failed to connect to '${sessionId}' within ${signalingParams.connectTimeoutSec}s`)
+      }
+      return new WebRtcTransport(conn, sessionId, signalingParams)
+    } catch (error) {
       await conn.disconnect()
-      throw new Error(`WebRtcTransport: failed to connect to '${sessionId}' within ${signalingParams.connectTimeoutSec}s`)
+      throw error
     }
-    return new WebRtcTransport(conn, sessionId, signalingParams)
   }
 }

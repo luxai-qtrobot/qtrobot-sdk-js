@@ -23,6 +23,10 @@ function buildConnectOptions() {
     }
   }
 
+  const headerName = document.getElementById('http-header-name')?.value.trim()
+  const headerValue = document.getElementById('http-header-value')?.value.trim()
+  if (headerName && headerValue) opts.httpOptions = { headers: { [headerName]: headerValue } }
+
   const stunUrl  = document.getElementById('stun-url').value.trim()
   const turnUrl  = document.getElementById('turn-url').value.trim()
   const turnUser = document.getElementById('turn-user').value.trim()
@@ -33,4 +37,22 @@ function buildConnectOptions() {
   if (Object.keys(webrtcOptions).length) opts.webrtcOptions = webrtcOptions
 
   return opts
+}
+
+function isHttpSignaling(url) {
+  return /^https?:\/\//i.test(url)
+}
+
+function connectRobotWebrtc(Robot, url, robotId, options) {
+  if (isHttpSignaling(url)) {
+    const { mqttOptions, ...httpOptions } = options
+    return Robot.connectWebrtcHttp(url, robotId, httpOptions)
+  }
+  return Robot.connectWebrtcMqtt(url, robotId, options)
+}
+
+function connectPluginWebrtc(robot, url, nodeId, options) {
+  return isHttpSignaling(url)
+    ? robot.enablePluginWebrtcHttp('camera', nodeId, options)
+    : robot.enablePluginWebrtcMqtt('camera', nodeId, options)
 }

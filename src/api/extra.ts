@@ -17,7 +17,7 @@ export class ExtraApi {
    * given topic, received over WebRTC.
    *
    * Resolves immediately if the track has already arrived, or waits until the
-   * remote peer sends it. Only available when connected via `Robot.connectWebrtcMqtt`
+   * remote peer sends it. Available with `Robot.connectWebrtcMqtt` or `Robot.connectWebrtcHttp`
    * with `use_media_channels=true` (the robot gateway default).
    *
    * ```js
@@ -38,7 +38,7 @@ export class ExtraApi {
    * given topic, received over WebRTC.
    *
    * Resolves immediately if the track has already arrived, or waits until the
-   * remote peer sends it. Only available when connected via `Robot.connectWebrtcMqtt`
+   * remote peer sends it. Available with `Robot.connectWebrtcMqtt` or `Robot.connectWebrtcHttp`
    * with `use_media_channels=true` (the robot gateway default).
    *
    * ```js

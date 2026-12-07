@@ -37,8 +37,8 @@
     <h2>Connection</h2>
     <div class="row">
       <div style="flex:1">
-        <label>Broker URL (MQTT signaling)</label>
-        <input id="broker-uri" type="text" value="ws://10.231.0.2:9001" placeholder="wss://host:8084" />
+        <label>Signaling URL (MQTT WebSocket or HTTP relay)</label>
+        <input id="broker-uri" type="text" value="ws://10.231.0.2:9001" placeholder="https://host/signal" />
       </div>
       <div style="flex:0 0 160px">
         <label>Robot ID</label>
@@ -50,7 +50,7 @@
     </div>
     <div class="row">
       <div style="flex:0 0 160px">
-        <label>MQTT Auth</label>
+        <label>MQTT Auth (MQTT only)</label>
         <select id="auth-mode" onchange="onAuthModeChange()">
           <option value="none">none</option>
           <option value="username_password">user / pass</option>
@@ -63,6 +63,16 @@
       <div id="auth-pass-wrap" style="flex:1;display:none">
         <label>Password</label>
         <input id="auth-password" type="password" placeholder="Password" />
+      </div>
+    </div>
+    <div class="row">
+      <div style="flex:1">
+        <label>HTTP header name (optional)</label>
+        <input id="http-header-name" type="text" placeholder="Authorization" />
+      </div>
+      <div style="flex:2">
+        <label>HTTP header value</label>
+        <input id="http-header-value" type="password" placeholder="Bearer YOUR_TOKEN" />
       </div>
     </div>
     <div class="row">
@@ -185,11 +195,11 @@
 
     const broker  = document.getElementById('broker-uri').value.trim()
     const robotId = document.getElementById('robot-id').value.trim()
-    if (!broker || !robotId) { alert('Enter broker URL and Robot ID.'); return }
+    if (!broker || !robotId) { alert('Enter signaling URL and Robot ID.'); return }
 
     setStatus('connecting')
     try {
-      robot = await Robot.connectWebrtcMqtt(broker, robotId, buildConnectOptions())
+      robot = await connectRobotWebrtc(Robot, broker, robotId, buildConnectOptions())
       setStatus('connected', `Connected to ${robot.robotId} (${robot.robotType ?? 'unknown'})`)
     } catch (err) {
       setStatus('disconnected')
